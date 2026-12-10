@@ -1,6 +1,6 @@
-name: "Agent Security Audit (MCP & Coding Agents)"
-description: "Scan AGENTS.md, SKILL.md, MCP server configurations, and LLM tool code for prompt injection, sandbox bypass, and RCE risks."
-author: "AgentSec Contributors"
+name: "Agent Security Audit (Codex, MCP & Coding Agents)"
+description: "Scan AGENTS.md, SKILL.md, .codex/config.toml, MCP server configurations, and LLM tool code for prompt injection, sandbox bypass, and RCE risks."
+author: "halaxiaohu"
 branding:
   icon: "shield"
   color: "red"
@@ -22,10 +22,18 @@ inputs:
     description: "Optional output file path (e.g., results.sarif)"
     required: false
     default: ""
+  exclude:
+    description: "Optional comma-separated relative paths or globs to exclude"
+    required: false
+    default: ""
   llm-audit:
-    description: "Enable semantic triage and auto-remediation suggestions via OpenAI API (true/false)"
+    description: "Enable semantic triage and auto-remediation suggestions via OpenAI Structured Outputs (true/false)"
     required: false
     default: "false"
+  llm-model:
+    description: "OpenAI model to use when llm-audit is true (e.g., gpt-4o-mini, o3-mini, o4-mini)"
+    required: false
+    default: "gpt-4o-mini"
 
 runs:
   using: "composite"
@@ -46,14 +54,19 @@ runs:
         ASA_FAIL_ON: ${{ inputs.fail-on }}
         ASA_FORMAT: ${{ inputs.format }}
         ASA_OUTPUT: ${{ inputs.output }}
+        ASA_EXCLUDE: ${{ inputs.exclude }}
         ASA_LLM_AUDIT: ${{ inputs.llm-audit }}
+        ASA_LLM_MODEL: ${{ inputs.llm-model }}
       run: |
         args=(scan --fail-on "$ASA_FAIL_ON" --format "$ASA_FORMAT")
         if [[ -n "$ASA_OUTPUT" ]]; then
           args+=(--output "$ASA_OUTPUT")
         fi
+        if [[ -n "$ASA_EXCLUDE" ]]; then
+          args+=(--exclude "$ASA_EXCLUDE")
+        fi
         if [[ "$ASA_LLM_AUDIT" == "true" ]]; then
-          args+=(--llm-audit)
+          args+=(--llm-audit --llm-model "$ASA_LLM_MODEL")
         fi
         args+=(-- "$ASA_TARGET")
         agent-sec-audit "${args[@]}"

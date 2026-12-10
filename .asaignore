@@ -1,0 +1,4 @@
+# Exclude intentionally vulnerable demo fixtures and unit test payloads from root dogfooding scans.
+# Running `agent-sec-audit scan examples/vulnerable_agent_repo` directly still scans all demo files.
+examples/vulnerable_agent_repo/
+tests/

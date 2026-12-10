@@ -20,7 +20,7 @@ from agent_sec_audit.scanners.engine import scan_path
 def _cmd_list_rules() -> int:
     print(f"agent-sec-audit v{__version__} — Built-in Security Rules ({len(RULES_CATALOG)} rules)\n")
     print(f"{'ID':<9} {'SEVERITY':<10} {'CWE':<9} {'CATEGORY':<38} {'TITLE'}")
-    print("-" * 105)
+    print("-" * 108)
     for r in RULES_CATALOG:
         print(f"{r.rule_id:<9} {r.severity.value:<10} {r.cwe:<9} {r.category.value:<38} {r.title}")
     return 0
@@ -29,7 +29,10 @@ def _cmd_list_rules() -> int:
 def _cmd_explain(rule_id: str) -> int:
     rule = get_rule(rule_id)
     if not rule:
-        print(f"Error: Unknown rule ID '{rule_id}'. Run `agent-sec-audit list-rules` to view all rules.", file=sys.stderr)
+        print(
+            f"Error: Unknown rule ID '{rule_id}'. Run `agent-sec-audit list-rules` to view all rules.",
+            file=sys.stderr,
+        )
         return 2
 
     print(f"Rule ID     : {rule.rule_id}")
@@ -47,7 +50,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="agent-sec-audit",
         description=(
-            "Static & semantic security scanner for AI Coding Agents (AGENTS.md, SKILL.md), "
+            "Static & semantic security scanner for AI Coding Agents (AGENTS.md, SKILL.md, .codex/config.toml), "
             "MCP Server configurations, and LLM tool definitions."
         ),
     )
@@ -58,7 +61,9 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command")
 
     # scan subcommand
-    scan_p = subparsers.add_parser("scan", help="Scan a directory or file for AI Agent & MCP vulnerabilities")
+    scan_p = subparsers.add_parser(
+        "scan", help="Scan a directory or file for AI Agent, Codex & MCP vulnerabilities"
+    )
     scan_p.add_argument(
         "target",
         nargs="?",
@@ -98,6 +103,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="Rule ID(s) to disable (can be specified multiple times or comma-separated)",
     )
     scan_p.add_argument(
+        "--exclude",
+        action="append",
+        default=[],
+        help="Relative path or glob pattern(s) to exclude (repeatable or comma-separated)",
+    )
+    scan_p.add_argument(
+        "--no-ignore",
+        action="store_true",
+        help="Do not read `.asaignore` exclusion rules from the target directory",
+    )
+    scan_p.add_argument(
+        "--all-markdown",
+        action="store_true",
+        help="Apply agent-directive rules (ASA-008..ASA-010) to all Markdown docs, not just agent instruction files",
+    )
+    scan_p.add_argument(
         "--no-color",
         action="store_true",
         help="Disable ANSI color codes in text output",
@@ -105,13 +126,19 @@ def build_parser() -> argparse.ArgumentParser:
     scan_p.add_argument(
         "--llm-audit",
         action="store_true",
-        help="Verify findings and generate remediation patches using OpenAI API (requires OPENAI_API_KEY)",
+        help="Verify findings and generate remediation patches via OpenAI Structured Outputs (requires OPENAI_API_KEY)",
     )
     scan_p.add_argument(
         "--llm-model",
         type=str,
         default="gpt-4o-mini",
-        help="OpenAI model to use with --llm-audit (default: gpt-4o-mini)",
+        help="OpenAI model to use with --llm-audit (e.g. gpt-4o-mini, gpt-4.1-mini, o3-mini, o4-mini)",
+    )
+    scan_p.add_argument(
+        "--llm-base-url",
+        type=str,
+        default=None,
+        help="Optional OpenAI-compatible API base URL (defaults to OPENAI_BASE_URL or https://api.openai.com/v1)",
     )
 
     # list-rules subcommand
@@ -119,7 +146,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # explain subcommand
     explain_p = subparsers.add_parser("explain", help="Show detailed documentation for a specific rule ID")
-    explain_p.add_argument("rule_id", help="Rule identifier (e.g. ASA-001)")
+    explain_p.add_argument("rule_id", help="Rule identifier (e.g. ASA-006)")
 
     return parser
 
@@ -127,7 +154,6 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[List[str]] = None) -> int:
     args_list = list(argv if argv is not None else sys.argv[1:])
 
-    # Default to `scan` if user passes a path or flags directly
     known_subcommands = {"scan", "list-rules", "explain", "-h", "--help", "-v", "--version"}
     if not args_list:
         args_list = ["scan", "."]
@@ -143,7 +169,6 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.command == "explain":
         return _cmd_explain(args.rule_id)
 
-    # Otherwise execute `scan`
     target_path = Path(args.target)
     if not target_path.exists():
         print(f"Error: Target path '{target_path}' does not exist.", file=sys.stderr)
@@ -155,14 +180,30 @@ def main(argv: Optional[List[str]] = None) -> int:
             if part.strip():
                 disabled_rules.add(part.strip().upper())
 
-    result = scan_path(target_path, disabled_rules=disabled_rules)
+    exclude_patterns: List[str] = []
+    for item in args.exclude:
+        for part in item.split(","):
+            if part.strip():
+                exclude_patterns.append(part.strip())
+
+    result = scan_path(
+        target_path,
+        disabled_rules=disabled_rules,
+        exclude_patterns=exclude_patterns,
+        respect_asaignore=not args.no_ignore,
+        treat_all_markdown_as_instructions=args.all_markdown,
+    )
     min_sev = Severity(args.min_severity)
     filtered_findings = result.filter_by_min_severity(min_sev)
 
     if args.llm_audit and filtered_findings:
         try:
-            audit_findings_with_openai(filtered_findings, model=args.llm_model)
-        except RuntimeError as exc:
+            audit_findings_with_openai(
+                filtered_findings,
+                model=args.llm_model,
+                base_url=args.llm_base_url,
+            )
+        except (RuntimeError, ValueError) as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 2
 
@@ -179,7 +220,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(report_str + "\n", encoding="utf-8")
     else:
-        # Ensure UTF-8 safe printing on Windows consoles
         try:
             print(report_str)
         except UnicodeEncodeError:
@@ -187,7 +227,10 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.fail_on != "NONE":
         fail_sev = Severity(args.fail_on)
-        if any(f.severity.rank >= fail_sev.rank for f in filtered_findings):
+        active_findings = [
+            f for f in filtered_findings if f.llm_verdict != "FALSE_POSITIVE"
+        ]
+        if any(f.severity.rank >= fail_sev.rank for f in active_findings):
             return 1
 
     return 0

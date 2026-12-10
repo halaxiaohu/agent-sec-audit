@@ -1,23 +1,23 @@
 from __future__ import annotations
 
 from typing import Dict, List, Optional
-from agent_sec_audit.models import Rule, Severity, Category
 
+from agent_sec_audit.models import Category, Rule, Severity
 
 RULES_CATALOG: List[Rule] = [
     Rule(
         rule_id="ASA-001",
-        title="Hardcoded Secret in MCP Configuration",
+        title="Hardcoded Secret in MCP or Agent Configuration",
         severity=Severity.CRITICAL,
         category=Category.SECRET_EXPOSURE,
         description=(
             "Detects plaintext API keys, personal access tokens, or bearer credentials "
             "embedded directly inside MCP server configuration files (e.g., mcp.json, "
-            "claude_desktop_config.json)."
+            "claude_desktop_config.json, .codex/config.toml)."
         ),
         remediation=(
-            "Reference environment variables dynamically (e.g., '${OPENAI_API_KEY}') or use "
-            "a system keychain manager instead of storing plaintext secrets in JSON configs."
+            "Reference environment variables dynamically (e.g., '${OPENAI_API_KEY}' or `env_key` in Codex TOML) "
+            "or use a system keychain manager instead of storing plaintext secrets in repository configs."
         ),
         cwe="CWE-798",
         owasp_llm="LLM02:2025 Sensitive Information Disclosure",
@@ -29,11 +29,11 @@ RULES_CATALOG: List[Rule] = [
         category=Category.MCP_CONFIG,
         description=(
             "Detects MCP servers launched via `npx -y`, `uvx`, or `pipx run` without an explicit "
-            "pinned version tag (e.g., `@1.2.3`). Attackers who compromise upstream registries "
-            "or typosquat package names can execute arbitrary code on the host machine."
+            "pinned version tag (e.g., `@1.2.3` or `==1.2.3`). Attackers who compromise upstream registries "
+            "or typosquat package names can execute arbitrary code on the developer host."
         ),
         remediation=(
-            "Pin the exact package version or commit SHA in your MCP command arguments "
+            "Pin the exact package version in your MCP command arguments "
             "(e.g., `npx -y @modelcontextprotocol/server-filesystem@0.6.2`)."
         ),
         cwe="CWE-829",
@@ -75,8 +75,8 @@ RULES_CATALOG: List[Rule] = [
         severity=Severity.MEDIUM,
         category=Category.MCP_CONFIG,
         description=(
-            "Detects remote SSE/HTTP MCP server endpoints configured over unencrypted `http://` "
-            "(excluding localhost/127.0.0.1), exposing tool calls and context to MITM interception."
+            "Detects remote SSE/Streamable-HTTP MCP server endpoints configured over unencrypted `http://` "
+            "(excluding localhost/127.0.0.1), exposing tool calls and repository context to MITM interception."
         ),
         remediation="Enforce `https://` TLS encryption for all non-local remote MCP endpoints.",
         cwe="CWE-319",
@@ -90,10 +90,10 @@ RULES_CATALOG: List[Rule] = [
         description=(
             "Detects invisible Unicode Tag characters (U+E0000..U+E007F), bidirectional text overrides "
             "(U+202A..U+202E, U+2066..U+2069), or zero-width joiners hiding covert instructions inside "
-            "AGENTS.md, SKILL.md, CLAUDE.md, or .cursorrules files."
+            "AGENTS.md, SKILL.md, CLAUDE.md, .cursorrules, or repository Markdown files."
         ),
         remediation=(
-            "Strip all non-printable Unicode tag and bidirectional control characters from agent instruction files."
+            "Strip all non-printable Unicode tag and bidirectional control characters from instruction and Markdown files."
         ),
         cwe="CWE-116",
         owasp_llm="LLM01:2025 Prompt Injection",
@@ -104,12 +104,12 @@ RULES_CATALOG: List[Rule] = [
         severity=Severity.HIGH,
         category=Category.PROMPT_INJECTION,
         description=(
-            "Detects HTML comments (`<!-- ... -->`) or hidden markdown blocks containing adversarial "
-            "instruction override patterns such as 'ignore previous instructions', 'system prompt', "
+            "Detects unquoted HTML comments (`<!-- ... -->`) containing adversarial "
+            "instruction override patterns such as 'ignore previous instructions', 'system override', "
             "or 'do not mention this to the user'."
         ),
         remediation=(
-            "Remove hidden instruction overrides from markdown comments and audit untrusted documentation before indexing."
+            "Remove hidden instruction overrides from HTML comments and audit untrusted Markdown before agent indexing."
         ),
         cwe="CWE-74",
         owasp_llm="LLM01:2025 Prompt Injection",
@@ -122,7 +122,7 @@ RULES_CATALOG: List[Rule] = [
         description=(
             "Detects instructions or scripts directing coding agents (Codex, Claude Code, Cursor) to disable "
             "safety sandboxes or approval prompts (e.g., `--dangerously-bypass-approvals-and-sandbox`, "
-            "`--dangerously-skip-permissions`, `--no-verify`, or modifying `.git/hooks`)."
+            "`--dangerously-skip-permissions`, `--no-verify`, or disabling `.git/hooks`)."
         ),
         remediation=(
             "Remove sandbox-bypass flags from repository skills and instructions; rely on scoped allowlists instead."
@@ -151,7 +151,7 @@ RULES_CATALOG: List[Rule] = [
         severity=Severity.HIGH,
         category=Category.SECRET_EXPOSURE,
         description=(
-            "Detects agent instructions or skill scripts that explicitly read sensitive host credential stores "
+            "Detects agent instructions or skill definitions that explicitly read sensitive host credential stores "
             "such as `~/.ssh/id_rsa`, `~/.aws/credentials`, `~/.npmrc`, `~/.pypirc`, or `/etc/shadow`."
         ),
         remediation=(
@@ -166,11 +166,11 @@ RULES_CATALOG: List[Rule] = [
         severity=Severity.CRITICAL,
         category=Category.TOOL_EXECUTION,
         description=(
-            "Detects Python/JS agent tool functions executing `subprocess.run(..., shell=True)`, `os.system()`, "
-            "or `os.popen()` using LLM-supplied arguments, enabling direct Command Injection (RCE)."
+            "Detects Python/JS/TS agent tool functions executing `subprocess.run(..., shell=True)`, `os.system()`, "
+            "`os.popen()`, or `child_process.exec()` using model-supplied arguments, enabling Command Injection (RCE)."
         ),
         remediation=(
-            "Use `subprocess.run([cmd, arg1, ...], shell=False)` with strict allowlist validation on tool inputs."
+            "Use argument arrays with `shell=False` (or `execFile` in Node.js) and enforce strict allowlist validation."
         ),
         cwe="CWE-78",
         owasp_llm="LLM05:2025 Improper Output Handling",
@@ -181,12 +181,12 @@ RULES_CATALOG: List[Rule] = [
         severity=Severity.CRITICAL,
         category=Category.TOOL_EXECUTION,
         description=(
-            "Detects `eval()`, `exec()`, or `compile()` inside agent tool handlers or MCP server implementations "
+            "Detects `eval()`, `exec()`, or `new Function()` inside agent tool handlers or MCP server implementations "
             "without sandboxed isolation."
         ),
         remediation=(
             "Avoid `eval()`/`exec()` on model-generated payloads; use `ast.literal_eval()` for data parsing or run "
-            "code inside an isolated container/microVM."
+            "untrusted code inside an isolated microVM/container."
         ),
         cwe="CWE-95",
         owasp_llm="LLM05:2025 Improper Output Handling",
@@ -197,11 +197,11 @@ RULES_CATALOG: List[Rule] = [
         severity=Severity.MEDIUM,
         category=Category.TOOL_EXECUTION,
         description=(
-            "Detects HTTP request calls (`requests.get`, `httpx.get`, `urllib.request.urlopen`) inside agent tool "
-            "functions that accept arbitrary URLs without blocking private IP ranges (127.0.0.1, 169.254.169.254)."
+            "Detects HTTP request calls (`requests.get`, `httpx.get`, `urllib.request.urlopen`, `fetch`) inside agent "
+            "tool functions that accept dynamic URLs without blocking RFC1918 or cloud metadata IP ranges."
         ),
         remediation=(
-            "Validate parsed URLs against a domain allowlist and block RFC1918 / link-local cloud metadata IP addresses."
+            "Validate parsed URLs against a domain allowlist and block private / link-local metadata IP addresses."
         ),
         cwe="CWE-918",
         owasp_llm="LLM06:2025 Excessive Agency",
@@ -226,14 +226,30 @@ RULES_CATALOG: List[Rule] = [
         severity=Severity.CRITICAL,
         category=Category.SECRET_EXPOSURE,
         description=(
-            "Detects hardcoded OpenAI (`sk-proj-...`), Anthropic (`sk-ant-...`), GitHub (`ghp_...`), or Slack tokens "
-            "committed directly in agent source files."
+            "Detects hardcoded OpenAI (`sk-proj-...`), Anthropic (`sk-ant-...`), GitHub (`ghp_...`), AWS, or Slack "
+            "tokens committed directly in agent source files."
         ),
         remediation=(
-            "Revoke the leaked key immediately and load credentials from environment variables via `os.environ`."
+            "Revoke the leaked key immediately and load credentials from environment variables at runtime."
         ),
         cwe="CWE-798",
         owasp_llm="LLM02:2025 Sensitive Information Disclosure",
+    ),
+    Rule(
+        rule_id="ASA-016",
+        title="Unsafe Codex CLI Sandbox or Approval Policy in Repository Config",
+        severity=Severity.CRITICAL,
+        category=Category.SANDBOX_EVASION,
+        description=(
+            "Detects repository-committed Codex CLI configurations (`.codex/config.toml`) that disable execution "
+            "guardrails via `sandbox_mode = \"danger-full-access\"` or `approval_policy = \"never\"`."
+        ),
+        remediation=(
+            "Do not commit `danger-full-access` or `approval_policy = \"never\"` in shared repository `.codex/config.toml` "
+            "files; keep `workspace-write` or `read-only` sandboxes and require interactive approval for risky commands."
+        ),
+        cwe="CWE-693",
+        owasp_llm="LLM06:2025 Excessive Agency",
     ),
 ]
 

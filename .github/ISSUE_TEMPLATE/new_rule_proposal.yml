@@ -1,0 +1,25 @@
+name: New Security Rule Proposal
+description: Propose a new detection rule for AI Coding Agents, Codex configs, MCP servers, or LLM tools
+title: "[Rule Proposal]: "
+labels: ["enhancement", "security-rule"]
+body:
+  - type: input
+    id: surface
+    attributes:
+      label: Target Surface
+      description: Which configuration or code surface does this rule audit?
+      placeholder: "e.g., .codex/config.toml, AGENTS.md / SKILL.md, mcp.json, Python/TS MCP server"
+    validations:
+      required: true
+  - type: input
+    id: taxonomy
+    attributes:
+      label: Suggested CWE & OWASP LLM Top 10 (2025) Mapping
+      placeholder: "e.g., CWE-78 / LLM06:2025 Excessive Agency"
+  - type: textarea
+    id: threat_sample
+    attributes:
+      label: Vulnerable Pattern & Safe Counter-Example
+      description: Provide both a vulnerable snippet that should match and a safe snippet that must NOT false-positive.
+    validations:
+      required: true

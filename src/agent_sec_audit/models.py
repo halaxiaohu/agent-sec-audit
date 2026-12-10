@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from enum import Enum
-from typing import Dict, List, Optional, Any
+from typing import Any, Dict, List, Optional
 
 
 class Severity(str, Enum):
@@ -66,6 +66,7 @@ class Finding:
     cwe: str = "CWE-20"
     owasp_llm: str = "LLM01:2025 Prompt Injection"
     llm_verdict: Optional[str] = None
+    llm_confidence: Optional[str] = None
     llm_explanation: Optional[str] = None
     llm_suggested_patch: Optional[str] = None
 

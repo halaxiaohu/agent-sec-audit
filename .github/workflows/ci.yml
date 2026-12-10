@@ -10,6 +10,29 @@ permissions:
   contents: read
 
 jobs:
+  lint-and-package:
+    name: Lint & Build Package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install lint and build tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install ruff build
+
+      - name: Run Ruff static linter
+        run: ruff check src tests
+
+      - name: Verify sdist and wheel packaging
+        run: python -m build
+
   test:
     name: Test (Python ${{ matrix.python-version }} / ${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -22,7 +45,7 @@ jobs:
           - os: ubuntu-latest
             python-version: "3.9"
         include:
-          # Python 3.9 is not available on the Ubuntu 26.04 x64 runner.
+          # Python 3.9 is not available on Ubuntu 26.04 x64 runners; pin to Ubuntu 24.04.
           - os: ubuntu-24.04
             python-version: "3.9"
 
@@ -40,8 +63,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e .
 
-      - name: Run unit test suite
+      - name: Run unit & regression test suite
         run: python -m unittest discover -s tests -v
 
-      - name: Dogfood scan on own source directory
-        run: agent-sec-audit scan src --fail-on MEDIUM
+      - name: Dogfood scan across entire repository root
+        run: agent-sec-audit scan . --fail-on LOW
