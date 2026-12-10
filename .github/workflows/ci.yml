@@ -18,6 +18,13 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python-version: ["3.9", "3.11", "3.12", "3.13"]
+        exclude:
+          - os: ubuntu-latest
+            python-version: "3.9"
+        include:
+          # Python 3.9 is not available on the Ubuntu 26.04 x64 runner.
+          - os: ubuntu-24.04
+            python-version: "3.9"
 
     steps:
       - name: Checkout repository
