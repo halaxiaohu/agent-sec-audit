@@ -4,15 +4,15 @@
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 0.4.x   | :white_check_mark: |
-| < 0.4.0 | :x:                |
+| 0.5.x   | :white_check_mark: |
+| < 0.5.0 | :x:                |
 
-## Reporting a Vulnerability or False Negative
+## Reporting a Vulnerability or Scanner Bypass
 
-If you discover a security vulnerability in `agent-sec-audit` itself, or a critical bypass technique (such as a novel Unicode smuggling encoding or MCP command injection vector) that should be handled privately before public rule disclosure:
+If you discover a security vulnerability in `agent-sec-audit` itself (such as arbitrary code execution when parsing untrusted files, SARIF injection, or path traversal) or a critical rule-evasion technique (such as a novel Unicode smuggling encoding or Codex/MCP command-injection vector) that requires coordinated disclosure:
 
 1. **Do not open a public GitHub issue** for active zero-day bypasses.
-2. Use GitHub's **Private Vulnerability Reporting** ("Report a vulnerability" under the repository's **Security** tab).
-3. Include a minimal reproducible payload (`mcp.json`, `AGENTS.md`, or tool snippet) and expected CWE/OWASP LLM classification.
+2. Submit a report via GitHub's **Private Vulnerability Reporting** ("Report a vulnerability" under the repository's **Security** tab).
+3. Include a minimal sanitized reproduction payload (`AGENTS.md`, `.codex/config.toml`, `mcp.json`, or tool snippet), affected `agent-sec-audit` version, and expected CWE / OWASP LLM classification.
 
-We aim to triage all reports within 48 hours and release rule updates promptly.
+We aim to acknowledge reports within 48 hours and ship regression tests alongside fixes.

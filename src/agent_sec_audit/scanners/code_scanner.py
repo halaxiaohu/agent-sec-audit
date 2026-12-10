@@ -37,6 +37,12 @@ UNSAFE_DESERIALIZE_FUNCS = {
     "dill.loads",
 }
 
+JS_EVAL_REGEX = re.compile(r"\b(eval|new\s+Function)\s*\(")
+JS_SHELL_EXEC_REGEX = re.compile(
+    r"(\b(?:child_process\.)?(?:exec|execSync)\s*\(|\bspawn(?:Sync)?\s*\([^)]*shell\s*:\s*true)"
+)
+JS_DYNAMIC_FETCH_REGEX = re.compile(r"\b(?:fetch|axios\.(?:get|post|request))\s*\(\s*([A-Za-z_$][A-Za-z0-9_$.]*)")
+
 
 def _build_finding(
     rule_id: str,
@@ -189,7 +195,7 @@ class _PythonAgentCodeVisitor(ast.NodeVisitor):
             has_safe_loader = any(
                 kw.arg == "Loader"
                 and isinstance(kw.value, (ast.Name, ast.Attribute))
-                and "SafeLoader" in ast.unparse(kw.value)
+                and "SafeLoader" in _safe_unparse(kw.value)
                 for kw in node.keywords
             )
             if not has_safe_loader:
@@ -205,6 +211,15 @@ class _PythonAgentCodeVisitor(ast.NodeVisitor):
                 )
 
         self.generic_visit(node)
+
+
+def _safe_unparse(node: ast.AST) -> str:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        parent = _safe_unparse(node.value)
+        return f"{parent}.{node.attr}" if parent else node.attr
+    return ""
 
 
 def scan_python_code_file(path: Path) -> List[Finding]:
@@ -235,8 +250,9 @@ def scan_python_code_file(path: Path) -> List[Finding]:
                 )
             )
 
+    suffix = path.suffix.lower()
     # 2. AST analysis for Python files
-    if path.suffix.lower() == ".py":
+    if suffix == ".py":
         try:
             tree = ast.parse(raw_text, filename=file_str)
             visitor = _PythonAgentCodeVisitor(file_str, lines)
@@ -244,33 +260,50 @@ def scan_python_code_file(path: Path) -> List[Finding]:
             findings.extend(visitor.findings)
         except SyntaxError:
             pass
-    elif path.suffix.lower() in (".ts", ".js", ".mjs"):
-        # Lightweight static checks for JS/TS tool definitions
-        js_eval_re = re.compile(r"\b(eval|Function)\s*\(")
-        js_exec_re = re.compile(r"\b(exec|execSync)\s*\(")
+    elif suffix in (".ts", ".js", ".mjs", ".cjs"):
+        lower_full = raw_text.lower()
+        has_js_url_guard = any(
+            guard in lower_full
+            for guard in ("allowlist", "whitelist", "allowedhosts", "allowed_domains", "new url(")
+        )
         for idx, line in enumerate(lines, start=1):
-            if "asa-ignore" in line:
+            stripped = line.strip()
+            if "asa-ignore" in line or stripped.startswith("//"):
                 continue
-            if js_eval_re.search(line):
+            m_eval = JS_EVAL_REGEX.search(line)
+            if m_eval:
                 findings.append(
                     _build_finding(
                         "ASA-012",
                         file_str,
                         idx,
-                        1,
+                        m_eval.start() + 1,
                         lines,
                         "Dynamic code evaluation ('eval' / 'new Function') in JS/TS agent tool.",
                     )
                 )
-            if js_exec_re.search(line):
+            m_exec = JS_SHELL_EXEC_REGEX.search(line)
+            if m_exec:
                 findings.append(
                     _build_finding(
                         "ASA-011",
                         file_str,
                         idx,
-                        1,
+                        m_exec.start() + 1,
                         lines,
-                        "Shell execution ('child_process.exec' / 'execSync') in JS/TS agent tool.",
+                        "Shell execution ('child_process.exec' / 'shell: true') in JS/TS agent tool.",
+                    )
+                )
+            m_fetch = JS_DYNAMIC_FETCH_REGEX.search(line)
+            if m_fetch and not has_js_url_guard:
+                findings.append(
+                    _build_finding(
+                        "ASA-013",
+                        file_str,
+                        idx,
+                        m_fetch.start() + 1,
+                        lines,
+                        f"HTTP fetch call uses dynamic URL '{m_fetch.group(1)}' without apparent allowlist validation.",
                     )
                 )
 

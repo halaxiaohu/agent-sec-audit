@@ -1,0 +1,36 @@
+name: Bug or False Positive Report
+description: Report a scanner bug, CLI defect, or benign pattern flagged as a false positive
+title: "[False Positive / Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping keep `agent-sec-audit` accurate! Do **not** include live credentials, private repository URLs, or zero-day bypass exploits (use [Private Vulnerability Reporting](../../security/advisories/new) for security-sensitive bypasses).
+  - type: input
+    id: version
+    attributes:
+      label: agent-sec-audit Version & Python Version
+      placeholder: "e.g., agent-sec-audit 0.5.0, Python 3.12 on Ubuntu 24.04"
+    validations:
+      required: true
+  - type: input
+    id: rule_id
+    attributes:
+      label: Affected Rule ID (if applicable)
+      placeholder: "e.g., ASA-002, ASA-008, ASA-016"
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Sanitized Reproduction Sample
+      description: Minimal `AGENTS.md`, `.codex/config.toml`, `mcp.json`, or tool snippet that triggered the issue.
+      render: markdown
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. Actual Behavior
+      description: Explain why this snippet should or should not trigger a finding.
+    validations:
+      required: true

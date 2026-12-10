@@ -13,9 +13,9 @@ ANSI_DIM = "\033[2m"
 
 SEVERITY_COLORS = {
     Severity.CRITICAL: "\033[1;31m",  # Bold Red
-    Severity.HIGH: "\033[31m",      # Red
-    Severity.MEDIUM: "\033[33m",    # Yellow
-    Severity.LOW: "\033[36m",       # Cyan
+    Severity.HIGH: "\033[31m",        # Red
+    Severity.MEDIUM: "\033[33m",      # Yellow
+    Severity.LOW: "\033[36m",         # Cyan
 }
 
 
@@ -30,7 +30,7 @@ def format_text_report(
     reset = ANSI_RESET if use_color else ""
 
     lines.append(f"{bold}========================================================================{reset}")
-    lines.append(f"{bold} agent-sec-audit v{__version__} — AI Agent & MCP Security Scanner{reset}")
+    lines.append(f"{bold} agent-sec-audit v{__version__} — AI Agent, Codex & MCP Security Scanner{reset}")
     lines.append(f"{bold}========================================================================{reset}")
     lines.append(
         f"Target: {result.target_path} | Files scanned: {result.files_scanned} | Duration: {result.duration_ms:.1f} ms"
@@ -54,7 +54,8 @@ def format_text_report(
             lines.append(f"   Snippet    : {dim}{f.snippet}{reset}")
         lines.append(f"   Remediation: {f.remediation}")
         if f.llm_verdict:
-            lines.append(f"   LLM Verdict: {bold}{f.llm_verdict}{reset} — {f.llm_explanation or ''}")
+            conf_tag = f" ({f.llm_confidence})" if f.llm_confidence else ""
+            lines.append(f"   LLM Verdict: {bold}{f.llm_verdict}{conf_tag}{reset} — {f.llm_explanation or ''}")
             if f.llm_suggested_patch:
                 lines.append(f"   Suggested  : {f.llm_suggested_patch}")
         lines.append("")
@@ -103,7 +104,7 @@ def format_sarif_report(findings: List[Finding]) -> str:
                 "help": {"text": f"{r.description}\n\nRemediation: {r.remediation}"},
                 "defaultConfiguration": {"level": r.severity.sarif_level},
                 "properties": {
-                    "tags": ["security", "ai-agent", "mcp", r.cwe, r.owasp_llm],
+                    "tags": ["security", "ai-agent", "codex", "mcp", r.cwe, r.owasp_llm],
                     "precision": "high",
                 },
             }
@@ -112,25 +113,38 @@ def format_sarif_report(findings: List[Finding]) -> str:
     sarif_results = []
     for f in findings:
         norm_uri = f.file_path.replace("\\", "/")
-        sarif_results.append(
-            {
-                "ruleId": f.rule_id,
-                "level": f.severity.sarif_level,
-                "message": {"text": f"{f.message} Remediation: {f.remediation}"},
-                "locations": [
-                    {
-                        "physicalLocation": {
-                            "artifactLocation": {"uri": norm_uri},
-                            "region": {
-                                "startLine": max(1, f.line_number),
-                                "startColumn": max(1, f.column),
-                                "snippet": {"text": f.snippet},
-                            },
-                        }
+        result_entry: Dict[str, Any] = {
+            "ruleId": f.rule_id,
+            "level": f.severity.sarif_level,
+            "message": {"text": f"{f.message} Remediation: {f.remediation}"},
+            "locations": [
+                {
+                    "physicalLocation": {
+                        "artifactLocation": {"uri": norm_uri},
+                        "region": {
+                            "startLine": max(1, f.line_number),
+                            "startColumn": max(1, f.column),
+                            "snippet": {"text": f.snippet},
+                        },
                     }
-                ],
+                }
+            ],
+        }
+        if f.llm_verdict:
+            result_entry["properties"] = {
+                "llmVerdict": f.llm_verdict,
+                "llmConfidence": f.llm_confidence,
+                "llmExplanation": f.llm_explanation,
+                "llmSuggestedPatch": f.llm_suggested_patch,
             }
-        )
+            if f.llm_verdict == "FALSE_POSITIVE":
+                result_entry["suppressions"] = [
+                    {
+                        "kind": "external",
+                        "justification": f.llm_explanation or "Classified as false positive by semantic triage.",
+                    }
+                ]
+        sarif_results.append(result_entry)
 
     sarif_doc = {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",

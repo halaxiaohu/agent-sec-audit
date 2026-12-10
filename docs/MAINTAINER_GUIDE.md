@@ -1,45 +1,50 @@
 # Maintainer and pilot guide
 
-Use this guide to run a first local check, review findings, and record what was verified. The example below uses a synthetic fixture. It does not demonstrate production coverage or third-party adoption.
+Use this guide to run a reproducible local check, review findings for false positives, and record pilot evaluations honestly. Synthetic fixture runs verify tool behavior; they do not demonstrate third-party adoption.
 
 ## Run a local smoke test
 
-Start from a released version or a checkout of a release tag. Record the version and commit before comparing results. The current package requires Python 3.9 or newer. For a source checkout with the build requirements already installed, this command installs the local package without fetching build dependencies:
+Start from a tagged release or record the exact commit SHA before comparing outputs. `agent-sec-audit` requires Python 3.9 or newer and has zero runtime package dependencies:
 
 ```bash
-python -m pip install --no-build-isolation --no-deps -e .
+python -m pip install -e .
 agent-sec-audit --version
 ```
 
-From a scratch directory, create a fixture containing one plain Markdown file:
+Verify that a full dogfood scan on the repository root exits cleanly (using `.asaignore` to skip intentional vulnerable fixtures) and that scanning the vulnerable demo directory produces structured JSON and SARIF v2.1.0 output:
 
 ```bash
-python -c "from pathlib import Path; p = Path('pilot-fixture'); p.mkdir(); (p / 'AGENTS.md').write_text('# Project notes\n\nKeep documentation concise and run the normal test suite before a release.\n', encoding='utf-8')"
-agent-sec-audit scan pilot-fixture --format json --fail-on NONE
-agent-sec-audit scan pilot-fixture --format sarif --output pilot-results.sarif --fail-on NONE
+agent-sec-audit scan . --fail-on LOW
+agent-sec-audit scan examples/vulnerable_agent_repo --format json --fail-on NONE
+agent-sec-audit scan examples/vulnerable_agent_repo --format sarif --output pilot-results.sarif --fail-on NONE
 ```
 
-Create the fixture in a fresh scratch directory so it does not overwrite an existing file. Keep the first run limited to local static checks and omit optional network-backed modes. Check the report for the number of files scanned and the findings; the `NONE` threshold makes this an observational run, so an exit code of zero alone is not evidence that no findings exist. A clean fixture checks that the scan and reports work, not that another repository is secure.
+You can also test a clean synthetic fixture in an isolated scratch directory:
 
-## Triage findings before changing thresholds
+```bash
+python -c "from pathlib import Path; p = Path('pilot-fixture'); p.mkdir(exist_ok=True); (p / 'AGENTS.md').write_text('# Project notes\n\nRun the unit test suite before opening a pull request.\n', encoding='utf-8')"
+agent-sec-audit scan pilot-fixture --format json --fail-on LOW
+```
 
-1. Record the rule ID, version, file type, and why the result looks correct or incorrect. Use `agent-sec-audit explain RULE_ID` to look up the rule, substituting the actual ID.
-2. For a benign false positive or non-security defect, use the [issue tracker](https://github.com/halaxiaohu/agent-sec-audit/issues). Include a sanitized sample. Do not include credentials, private paths, or confidential code.
-3. For a security defect, follow the [private reporting instructions](../SECURITY.md). Keep security-sensitive details out of public issues, report files, and commit messages.
-4. If a verified false positive needs a suppression, keep it as narrow as possible and record the reason. Review suppressions again when affected files change.
+Keep initial smoke runs limited to deterministic static checks (omit `--llm-audit` unless deliberately testing OpenAI Structured Outputs triage).
 
-## Keep a maintenance record
+## Triage findings before changing CI thresholds
 
-Use the [contributing guide](../CONTRIBUTING.md) for the repository's checks. Record the actual commands, platform and Python version, outcomes, and any failures that were not investigated. Link the relevant pull request or check run. Update the [changelog](../CHANGELOG.md) when a change affects users, and link the [release](https://github.com/halaxiaohu/agent-sec-audit/releases) when it is published.
+1. Inspect the rule documentation with `agent-sec-audit explain RULE_ID` (for example, `agent-sec-audit explain ASA-016`).
+2. For a benign false positive or parser defect, file a sanitized report in the [issue tracker](https://github.com/halaxiaohu/agent-sec-audit/issues). Never include live secrets, private repository URLs, or confidential code.
+3. For a scanner security vulnerability or active evasion bypass, follow the [private reporting instructions](../SECURITY.md).
+4. Prefer fixing overly broad rule patterns over adding broad suppressions. When a narrow inline suppression (`# asa-ignore`, `// asa-ignore`, or `<!-- asa-ignore -->`) is appropriate, document why on the adjacent line.
 
-## Record a pilot
+## Keep a maintenance & pilot record
+
+When evaluating `agent-sec-audit` against real repositories containing `AGENTS.md`, `SKILL.md`, `.codex/config.toml`, or `mcp.json`, record:
 
 | Field | What to record |
 | --- | --- |
-| Relationship | Maintainer-run, contributor-run, or independently run |
-| Scope | Repository or synthetic fixture, commit, and file types included |
-| Reproduction | Tool version, Python and OS, baseline command, report format |
-| Outcome | Files scanned, findings reviewed, false positives, follow-up issues |
-| Limits | What was not tested and whether results can be shared |
+| Relationship | Maintainer-run pilot, contributor-run pilot, or independent external adoption |
+| Scope | Target repository (if public/shareable) or synthetic fixture, commit SHA, and surfaces present |
+| Reproduction | `agent-sec-audit` version, Python & OS version, exact CLI flags, report format |
+| Outcome | Files scanned, true positives confirmed, false positives identified, and resulting rule fixes or upstream PRs |
+| Limits | What was out of scope (e.g., runtime dynamic MCP behavior) and whether artifacts can be shared publicly |
 
-Call a run on this repository or on synthetic fixtures a maintainer-run or contributor-run pilot, as applicable. List independent use separately, and only when it is verifiable and shareable.
+Always label maintainer-run trials explicitly as maintainer-run pilots; list independent adoption separately and only when verifiable.
