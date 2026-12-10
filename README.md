@@ -23,6 +23,8 @@ Modern repositories increasingly include machine-read instructions (`AGENTS.md`,
 
 ## ⚡ Quickstart
 
+For a local smoke test, finding triage, or a trial record, see the [Maintainer and pilot guide](docs/MAINTAINER_GUIDE.md).
+
 ### Run Instantly with `uvx` or `pipx` (Zero Install)
 ```bash
 uvx agent-sec-audit scan .
