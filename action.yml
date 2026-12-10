@@ -41,12 +41,19 @@ runs:
 
     - name: Run Security Scan
       shell: bash
+      env:
+        ASA_TARGET: ${{ inputs.target }}
+        ASA_FAIL_ON: ${{ inputs.fail-on }}
+        ASA_FORMAT: ${{ inputs.format }}
+        ASA_OUTPUT: ${{ inputs.output }}
+        ASA_LLM_AUDIT: ${{ inputs.llm-audit }}
       run: |
-        CMD="agent-sec-audit scan ${{ inputs.target }} --fail-on ${{ inputs.fail-on }} --format ${{ inputs.format }}"
-        if [ -n "${{ inputs.output }}" ]; then
-          CMD="$CMD --output ${{ inputs.output }}"
+        args=(scan --fail-on "$ASA_FAIL_ON" --format "$ASA_FORMAT")
+        if [[ -n "$ASA_OUTPUT" ]]; then
+          args+=(--output "$ASA_OUTPUT")
         fi
-        if [ "${{ inputs.llm-audit }}" = "true" ]; then
-          CMD="$CMD --llm-audit"
+        if [[ "$ASA_LLM_AUDIT" == "true" ]]; then
+          args+=(--llm-audit)
         fi
-        eval "$CMD"
+        args+=(-- "$ASA_TARGET")
+        agent-sec-audit "${args[@]}"
